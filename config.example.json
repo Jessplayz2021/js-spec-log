@@ -1,0 +1,13 @@
+{
+  "enabled": true,
+  "timeZone": "Europe/London",
+  "quietDays": "skip",
+  "notBefore": "18:00",
+  "extraPublicRepos": [],
+  "logRepo": "",
+  "inProgressDays": 14,
+  "localSources": {
+    "garage": { "enabled": false, "url": "http://127.0.0.1:4185/api/summary" },
+    "matsumi": { "enabled": false, "url": "http://127.0.0.1:4174/api/runs" }
+  }
+}

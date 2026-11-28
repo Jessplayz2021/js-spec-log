@@ -1,0 +1,17 @@
+{
+  "name": "js-spec-log",
+  "version": "1.0.0",
+  "private": true,
+  "description": "JS SPEC // DAILY LOG - an honest daily summary of your real GitHub activity, committed only on days you weren't otherwise active",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node daily.mjs",
+    "dry-run": "node daily.mjs --dry-run",
+    "status": "node daily.mjs --status",
+    "test": "node --test tests/"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,9 @@
+# Your settings, run log and local-app memory stay on this PC.
+data/
+config.json
+*.local.*
+*.local
+node_modules/
+*.log
+*.tmp
+.DS_Store
