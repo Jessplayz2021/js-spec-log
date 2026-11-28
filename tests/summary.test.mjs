@@ -39,13 +39,17 @@ test('summary: counts what was done and what is in progress', () => {
   assert.equal(oneLineSummary(m), '2 PRs merged, 1 PR opened, 13 commits, 1 review, 5 PRs in progress, 3 branches in progress');
 });
 
-test('summary: your public repos are named with titles, links and statuses', () => {
+test('summary: your public repos are named with links and statuses, never titles or branch names', () => {
   const md = render(build(mixedWorld()));
-  assert.match(md, /\[js\\-spec\\-garage\\#12\]\(https:\/\/github\.com\/sam-dev\/js-spec-garage\/pull\/12\) Add the daily draft streak/);
-  assert.match(md, /\[js\\-spec\\-garage\\#14\]\(https:\/\/github\.com\/sam-dev\/js-spec-garage\/pull\/14\) Garage\\: compare two builds \(in review\)/);
-  assert.match(md, /\\#15\]\([^)]+\) WIP\\: new parts table \(draft\)/);
+  assert.match(md, /\[js\\-spec\\-garage\\#12\]\(https:\/\/github\.com\/sam-dev\/js-spec-garage\/pull\/12\)\n/);
+  assert.match(md, /\[js\\-spec\\-garage\\#14\]\(https:\/\/github\.com\/sam-dev\/js-spec-garage\/pull\/14\) \(in review\)/);
+  assert.match(md, /\\#15\]\([^)]+\) \(draft\)/);
   assert.match(md, /\[js\\-spec\\-garage\]\(https:\/\/github\.com\/sam-dev\/js-spec-garage\): 4 commits/);
-  assert.match(md, /branch try\\-new\\-colours: 3 commits not merged yet/);
+  assert.match(md, /\[js\\-spec\\-garage\]\(https:\/\/github\.com\/sam-dev\/js-spec-garage\): a branch with 3 commits not merged yet/);
+  // Counts and links only: free text from a public repo is never copied into the public log.
+  for (const text of ['daily draft streak', 'compare two builds', 'new parts table', 'try\\-new\\-colours', 'try-new-colours']) {
+    assert.ok(!md.includes(text), `free text leaked: ${text}`);
+  }
   assert.match(md, /^## Done$/m);
   assert.match(md, /^## In progress$/m);
 });
@@ -75,7 +79,8 @@ test('PRIVACY: public repos owned by someone else are counted, not named', () =>
 test('PRIVACY: extraPublicRepos names a public repo you don\'t own, but can never unmask a private one', () => {
   const w = mixedWorld();
   const md = render(build(w, { extraPublicRepos: [PUBLIC_OTHER.nameWithOwner, PRIVATE[0].nameWithOwner, PRIVATE[2].nameWithOwner] }));
-  assert.match(md, /\[octo\\-org\/hello\\-world\\#3\]\(https:\/\/github\.com\/octo-org\/hello-world\/pull\/3\) Fix typo in docs for octo \(in review\)/);
+  assert.match(md, /\[octo\\-org\/hello\\-world\\#3\]\(https:\/\/github\.com\/octo-org\/hello-world\/pull\/3\) \(in review\)/);
+  assert.ok(!md.includes('Fix typo in docs'), 'titles are never published');
   assertNoSecrets(md, 'log with extraPublicRepos');
 });
 
@@ -145,20 +150,20 @@ test('the commit message is one line, counts only, and starts with the tool mark
   assert.doesNotMatch(msg, /garage|Co-Authored-By|Claude|Generated/i);
 });
 
-test('MARKDOWN: hostile titles are escaped and cannot become links, HTML, tables or maths', () => {
+test('PRIVACY: hostile titles and branch names never reach the log at all', () => {
   const w = quietWorld();
   const evil = '<img src=x onerror=alert(1)> [click](https://evil.example) **bold** | a | b | $x^2$ @everyone `code` # head\nnew line';
   w.summary.open = [pr(PUBLIC_OWN, 9, evil)];
   const md = render(build(w));
   const line = md.split('\n').find((l) => l.includes('#9'));
   assert.ok(line, 'PR line present');
-  assert.doesNotMatch(line, /(^|[^\\])<img/);
-  assert.doesNotMatch(line, /\]\(https:\/\/evil/);
-  assert.doesNotMatch(line, /(^|[^\\])\*\*bold/);
-  assert.doesNotMatch(line, /(^|[^\\])\|/);
-  assert.doesNotMatch(line, /(^|[^\\])\$/);
-  assert.doesNotMatch(line, /(^|[^\\])@everyone/);
-  assert.equal(md.includes('new line') && !md.includes('\nnew line'), true);
+  assert.equal(line, '  - [js\\-spec\\-garage\\#9](https://github.com/sam-dev/js-spec-garage/pull/9) (in review)');
+  // mixedWorld knows js-spec-garage is public, so its branch is named by repo, never by branch name.
+  const md2 = render(build(mixedWorld(), { branches: [{ repo: PUBLIC_OWN.nameWithOwner, branch: 'feature/<img onerror=x>-@everyone', ahead: 2 }] }));
+  assert.match(md2, /\[js\\-spec\\-garage\]\(https:\/\/github\.com\/sam-dev\/js-spec-garage\): a branch with 2 commits not merged yet/);
+  for (const out of [md, md2]) {
+    for (const bit of ['img', 'evil.example', 'everyone', 'bold', 'new line', 'feature/']) assert.ok(!out.includes(bit), `leaked: ${bit}`);
+  }
 });
 
 test('MARKDOWN: escapeMd basics', () => {

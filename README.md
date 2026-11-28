@@ -46,8 +46,8 @@ This repo can be public while much of my work isn't, so the rule is strict and d
 
 | Repo | In the log |
 |---|---|
-| Your own, and the API says it's **public** | Named, with PR titles and links |
-| In `extraPublicRepos`, and the API says it's **public** | Named, with PR titles and links |
+| Your own, and the API says it's **public** | Named: counts and links (`repo#12`), never titles |
+| In `extraPublicRepos`, and the API says it's **public** | Named: counts and links (`repo#12`), never titles |
 | **Private** (anyone's) | Counted only: "3 commits in a private project" |
 | Public but **owned by someone else** | Counted only: "1 PR merged in a project owned by someone else" |
 | Visibility **unknown** or contradictory | Treated as private |
@@ -55,8 +55,8 @@ This repo can be public while much of my work isn't, so the rule is strict and d
 - Visibility comes from what the API says at run time: `isPrivate` in GraphQL, or a live `GET /repos/{owner}/{name}` for a repo only the events feed mentions. An event's own `public` flag is the visibility *when the event happened*, so it can only hide a repo, never reveal one, and a repo that has been renamed or transferred since stays anonymous under its old name. There's no hard-coded list of repos, so making a repo private hides it from the next log onwards.
 - Anonymous items are reduced to a count as they're read, so the summary that gets turned into Markdown holds **no repo name, title, branch name or URL** for them at all. The tests check that private names and titles never reach the log, the README, the commit message or the console.
 - `extraPublicRepos` can only add public repos you don't own. It can never unmask a private one.
-- The one-line summary (commit message and README) is counts only, even for public repos.
-- Every outside string (titles, branch names, car names) is Markdown-escaped, so a title can't turn into a link, an image, HTML, a table or a mention.
+- **Counts and links only, even for public repos.** PR and issue titles and branch names are dropped as they're read, so whatever a title says never ends up in this public log. A public PR shows as a link like `js-spec-tune#2`, and a branch as "a branch with 3 commits not merged yet". The one-line summary (commit message and README) is counts only.
+- The little outside text that's left (notes from local apps, like car names) is Markdown-escaped, so it can't turn into a link, an image, HTML, a table or a mention.
 - The GitHub token comes from the GitHub CLI, stays in memory, and is never logged, saved or put in an error message.
 - **Read-only on GitHub:** REST `GET`s to `api.github.com` and GraphQL *queries* only. A guard refuses any GraphQL text containing `mutation` or `subscription` before it's sent. The only thing it changes is this repo, through `git`.
 

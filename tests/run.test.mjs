@@ -77,7 +77,9 @@ test('a normal day: writes the log and README, private work anonymised everywher
   assertNoSecrets(message, 'commit message');
   assertNoSecrets(text, 'console output');
   assertNoSecrets(await fs.readFile(path.join(dir, 'data', 'runs.jsonl'), 'utf8'), 'runs.jsonl');
-  assert.match(log, /Add the daily draft streak/);
+  assert.match(log, /\[js\\-spec\\-garage\\#12\]\(https:\/\/github\.com\/sam-dev\/js-spec-garage\/pull\/12\)\n/);
+  assert.doesNotMatch(log, /Add the daily draft streak/, 'PR titles are never published, even for public repos');
+  assert.doesNotMatch(log, /Add the daily draft streak/, 'PR titles are never published, even for public repos');
   assert.match(log, /9 commits across 2 private projects/);
   assert.equal(message, 'Daily log 2026-11-28: 2 PRs merged, 1 PR opened, 13 commits, 1 review, 5 PRs in progress, 3 branches in progress');
   assert.match(readme, /\[2026-11-28\]\(logs\/2026\/11\/2026-11-28\.md\): 2 PRs merged/);
