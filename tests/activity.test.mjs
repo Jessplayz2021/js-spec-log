@@ -115,3 +115,17 @@ test('isActivityEvent matches the actor case-insensitively', () => {
   const e = push(PUBLIC_OWN.nameWithOwner, { at: hoursAgo(1) });
   assert.equal(isActivityEvent({ ...e, actor: { login: LOGIN.toUpperCase() } }, LOGIN), true);
 });
+
+test('publishing a release or editing a wiki counts as activity (when unsure, do nothing)', () => {
+  const r = PUBLIC_OWN.nameWithOwner;
+  const release = event('ReleaseEvent', { repoName: r, at: hoursAgo(1), payload: { action: 'published' } });
+  const wiki = event('GollumEvent', { repoName: r, at: hoursAgo(1), payload: { pages: [{ action: 'edited' }] } });
+  assert.match(check({ events: [release] }).reasons.join(), /1 release in the events feed/);
+  assert.match(check({ events: [wiki] }).reasons.join(), /1 wiki edit in the events feed/);
+});
+
+test('reasons are pluralised properly', () => {
+  const r = PUBLIC_OWN.nameWithOwner;
+  const reasons = check({ events: [push(r, { at: hoursAgo(1) }), push(r, { at: hoursAgo(2) })] }).reasons;
+  assert.deepEqual(reasons, ['2 pushes in the events feed']);
+});

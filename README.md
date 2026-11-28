@@ -135,7 +135,7 @@ Local sources are `{ "enabled": true, "url": "http://127.0.0.1:..." }`. Only loo
 Two sources, because each one misses things:
 
 1. **GraphQL `contributionsCollection`** for today's local-day window: commits, PRs opened, reviews, issues and private contributions, exactly as the contribution calendar counts them. It can lag behind by a while.
-2. **Your events feed** (public and private) for the same window: pushes to any branch, PRs opened or merged, reviews, issues, and comments on issues, PRs and commits. Stars, forks, branch creation and similar don't count.
+2. **Your events feed** (public and private) for the same window: pushes to any branch, PRs opened or merged, reviews, issues, comments on issues, PRs and commits, published releases and wiki edits. Stars, forks, branch creation and similar don't count.
 
 Either one finding real activity means "active". In this log repo the calendar can't show commit messages, so pushes here are looked up commit by commit and the tool's own `Daily log` commits are left out. If a lookup fails, the push counts as activity: when unsure, it does nothing.
 
