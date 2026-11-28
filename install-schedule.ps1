@@ -34,8 +34,13 @@ if ($node) { Write-Host "Node.js: $node" }
 else { Write-Warning 'Node.js was not found. Install Node.js 22 or newer from https://nodejs.org/ before 21:00.' }
 
 $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-$action = New-ScheduledTaskAction -Execute $Runner -WorkingDirectory $AppDir
+# Quoted, so a folder with spaces in its path still runs. (The working directory must not be quoted.)
+$action = New-ScheduledTaskAction -Execute "`"$Runner`"" -WorkingDirectory $AppDir
 $trigger = New-ScheduledTaskTrigger -Daily -At $At
+# New-ScheduledTaskTrigger stores the start with a UTC offset ("...T21:00:00Z"), which makes Task
+# Scheduler keep that UTC instant all year: 22:00 once the clocks go forward. Plain local time
+# follows the clock through DST.
+$trigger.StartBoundary = [datetime]::Today.Add([timespan]::Parse($At)).ToString('yyyy-MM-ddTHH:mm:ss')
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
   -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -MultipleInstances IgnoreNew
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited

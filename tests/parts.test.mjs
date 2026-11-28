@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { START, END, renderRecentDays, updateReadme, listLogs, summaryOf, logPath } from '../lib/readme.mjs';
 import { DEFAULT_CONFIG, validateConfig, loadConfig, isLoopbackUrl } from '../lib/config.mjs';
 import { garageItem, matsumiItem, readLocalSources } from '../lib/local.mjs';
@@ -306,4 +308,21 @@ test('schedule scripts: per-user, 21:00, catch up when missed, logged-on only, n
   assert.match(runner, /%%~\$PATH:N/);
   assert.match(runner, /C:\\Program Files\\nodejs\\node\.exe/);
   assert.match(runner, /%ProgramFiles%\\nodejs\\node\.exe/);
+});
+
+test('schedule: the runner path is quoted, so a folder with spaces still works', async () => {
+  const install = await fs.readFile(path.join(APP_DIR, 'install-schedule.ps1'), 'utf8');
+  assert.match(install, /New-ScheduledTaskAction -Execute "`"\$Runner`"" -WorkingDirectory \$AppDir/);
+});
+
+// New-ScheduledTaskTrigger writes "...T21:00:00Z" (or "+01:00" in summer). Task Scheduler then keeps
+// that UTC instant all year, so 21:00 becomes 22:00 after the clocks change. Runs the script's own
+// trigger lines (nothing is registered) and checks the start time is plain local time.
+test('schedule: the start time has no UTC offset, so 21:00 stays 21:00 through DST', { skip: process.platform !== 'win32' }, async () => {
+  const install = await fs.readFile(path.join(APP_DIR, 'install-schedule.ps1'), 'utf8');
+  const lines = install.split(/\r?\n/).filter((l) => /^\$trigger(\.StartBoundary)? = /.test(l));
+  assert.ok(lines.length >= 1);
+  const script = ["$At = '21:00'", ...lines, '$trigger.StartBoundary'].join('\n');
+  const { stdout } = await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true });
+  assert.match(stdout.trim(), /^\d{4}-\d{2}-\d{2}T21:00:00$/);
 });
