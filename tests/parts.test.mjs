@@ -268,7 +268,8 @@ test('branchQuery is built from indexes only; names go in variables', () => {
 
 test('git: date and identity overrides are stripped from the environment', () => {
   const env = cleanEnv({ PATH: 'x', GIT_AUTHOR_DATE: '2001-01-01', git_committer_date: '2001', GIT_AUTHOR_NAME: 'Fake', GIT_DIR: '/elsewhere' });
-  assert.deepEqual(Object.keys(env).sort(), ['GIT_TERMINAL_PROMPT', 'PATH']);
+  assert.deepEqual(Object.keys(env).sort(), ['GCM_INTERACTIVE', 'GIT_TERMINAL_PROMPT', 'PATH']);
+  assert.equal(env.GCM_INTERACTIVE, 'never', 'no credential sign-in window during a scheduled run');
 });
 
 test('git: the log repo name is read from common remote URL shapes', () => {

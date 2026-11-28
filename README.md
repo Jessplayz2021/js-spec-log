@@ -87,7 +87,7 @@ npm test                   run the tests (no network)
 
 `--dry-run` touches nothing: no files, no commit, no push, not even the run log. Combine it with `--force` to preview a log on a day you've already been active. `--force` also skips the `notBefore` time check, since you're running it by hand.
 
-Exit codes: `0` done (including "nothing to do"), `1` error, `2` setup problem (bad config, not a git repo, no git identity, a date other than today), `3` GitHub CLI missing or not logged in, `4` committed but the push failed. The commit is kept; run `git push` later.
+Exit codes: `0` done (including "nothing to do"), `1` error, `2` setup problem (bad config, not a git repo, no git identity, uncommitted changes in README.md, a date other than today), `3` GitHub CLI missing or not logged in, `4` committed but the push failed. The commit is kept, and the next run pushes it along with its own (or run `git push` yourself). If a commit fails, the log file and README are put back as they were.
 
 Every real run adds a line to `data/runs.jsonl` (git-ignored, last 200 runs kept). The scheduled run's console output is saved in `data/last-output.txt`.
 

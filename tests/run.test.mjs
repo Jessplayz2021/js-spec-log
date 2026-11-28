@@ -320,3 +320,54 @@ test('CLI options', () => {
   assert.match(parseArgs(['--backfill']).error, /Unknown option/);
   assert.match(parseArgs(['--force', '--force']).error, /twice/);
 });
+
+test('README with uncommitted edits: refuses, so your half-done edits are never committed as a daily log', async (t) => {
+  const dir = await tempRepo(t, { config: { quietDays: 'log' } });
+  const readme = path.join(dir, 'README.md');
+  await fs.appendFile(readme, '\nMy half-finished paragraph\n');
+  const { result, text } = await run(dir, quietWorld());
+  assert.equal(result.exitCode, EXIT.USAGE, text);
+  assert.match(text, /README\.md has uncommitted changes/);
+  assert.equal(await commitCount(dir), 1);
+  assert.equal(await exists(path.join(dir, LOG_FILE)), false);
+  assert.match(await fs.readFile(readme, 'utf8'), /My half-finished paragraph/, 'your edit is left alone');
+  // A staged-only change counts too.
+  await git(dir, 'add', 'README.md');
+  assert.equal((await run(dir, quietWorld())).result.exitCode, EXIT.USAGE);
+  assert.equal(await commitCount(dir), 1);
+});
+
+test('a failed commit is rolled back, so the next run can still log today', async (t) => {
+  const dir = await tempRepo(t, { config: { quietDays: 'log' } });
+  const readmeBefore = await fs.readFile(path.join(dir, 'README.md'), 'utf8');
+  const hook = path.join(dir, '.git', 'hooks', 'pre-commit');
+  await fs.mkdir(path.dirname(hook), { recursive: true });
+  await fs.writeFile(hook, '#!/bin/sh\necho "hook says no" >&2\nexit 1\n', { mode: 0o755 });
+  const failed = await run(dir, quietWorld());
+  assert.equal(failed.result.exitCode, EXIT.ERROR, failed.text);
+  assert.equal(await exists(path.join(dir, LOG_FILE)), false, 'the log file is removed again');
+  assert.equal(await fs.readFile(path.join(dir, 'README.md'), 'utf8'), readmeBefore, 'README is put back');
+  assert.equal(await git(dir, 'status', '--porcelain'), '', 'nothing left staged or modified');
+  await fs.rm(hook);
+  const retry = await run(dir, quietWorld());
+  assert.equal(retry.result.outcome, 'logged', retry.text);
+  assert.equal(await commitCount(dir), 2);
+});
+
+test('a failed push is caught up by the next day\'s run: both commits are pushed', async (t) => {
+  const dir = await tempRepo(t, { config: { quietDays: 'log' } });
+  const bare = await fs.mkdtemp(path.join(os.tmpdir(), 'js-spec-log-remote-'));
+  t.after(() => fs.rm(bare, { recursive: true, force: true }));
+  await git(bare, 'init', '-q', '--bare', '-b', 'main');
+  await git(dir, 'remote', 'add', 'origin', path.join(os.tmpdir(), 'js-spec-log-no-such-remote-xyz'));
+  assert.equal((await run(dir, quietWorld())).result.outcome, 'push-failed');
+  await git(dir, 'remote', 'set-url', 'origin', bare);
+  const tomorrow = await run(dir, quietWorld(), { now: () => NOW + 86_400_000 });
+  assert.equal(tomorrow.result.outcome, 'logged', tomorrow.text);
+  assert.equal(tomorrow.result.pushed, true);
+  assert.equal(await git(bare, 'log', '--format=%s', 'main'), [
+    'Daily log 2026-11-29: quiet day, no changes since the last log',
+    'Daily log 2026-11-28: quiet day, no changes since the last log',
+    'Initial commit',
+  ].join('\n'));
+});
