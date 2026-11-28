@@ -122,15 +122,25 @@ test('--force logs on an active day, still for today only', async (t) => {
   // The log must not pretend it was a day with nothing else going on.
   const log = await fs.readFile(path.join(dir, LOG_FILE), 'utf8');
   assert.match(log, /run by hand with --force on a day that already had other GitHub activity/);
-  assert.doesNotMatch(log, /on a day with no other GitHub activity/);
+  assert.doesNotMatch(log, /no other GitHub activity/);
 });
 
-test('a normal (not forced) log says it was written on a day with no other activity', async (t) => {
+test('a normal (not forced) log says there had been no other activity *yet* that day', async (t) => {
   const dir = await tempRepo(t);
   await run(dir, mixedWorld());
   const log = await fs.readFile(path.join(dir, LOG_FILE), 'utf8');
-  assert.match(log, /Written automatically by .* on a day with no other GitHub activity\./);
+  // Checked at 21:00, so it can't claim the whole day: you might still push something at 23:00.
+  assert.match(log, /Written automatically by .*, when there had been no other GitHub activity yet that day\./);
+  assert.doesNotMatch(log, /on a day with no other GitHub activity/);
   assert.doesNotMatch(log, /--force/);
+});
+
+test('--force on a quiet day says it was run by hand, not "automatically"', async (t) => {
+  const dir = await tempRepo(t);
+  await run(dir, mixedWorld(), { force: true, now: () => Date.parse('2026-11-28T09:30:00Z') });
+  const log = await fs.readFile(path.join(dir, LOG_FILE), 'utf8');
+  assert.match(log, /Written by .* \(Europe\/London\), run by hand with --force, when there had been no other GitHub activity yet that day\./);
+  assert.doesNotMatch(log, /Written automatically/);
 });
 
 test('one log a day: if today\'s log exists, even --force does nothing', async (t) => {
