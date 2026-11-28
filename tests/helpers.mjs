@@ -79,6 +79,7 @@ export function quietWorld() {
     summary: { contributions: { commitContributionsByRepository: [], pullRequestReviewContributions: { nodes: [] } }, repositories: [], merged: [], opened: [], open: [] },
     compare: {},  // "owner/repo before...head" -> commits
     commits: {},  // "owner/repo sha" -> commit
+    repos: {},    // "owner/repo" -> what GET /repos/owner/repo answers (full_name, private)
     ahead: {},    // "owner/repo:branch" -> aheadCount
   };
 }
@@ -177,6 +178,11 @@ export function fakeGitHub(w, { onRequest } = {}) {
     if (m) {
       const commits = w.compare[`${m[1]}/${m[2]} ${m[3]}...${m[4]}`];
       return commits ? json({ total_commits: commits.length, commits }) : json({ message: 'Not Found' }, 404);
+    }
+    m = /^\/repos\/([^/]+)\/([^/]+)$/.exec(u.pathname);
+    if (m) {
+      const r = w.repos[`${m[1]}/${m[2]}`];
+      return r ? json(r) : json({ message: 'Not Found' }, 404);
     }
     m = /^\/repos\/([^/]+)\/([^/]+)\/commits\/([0-9a-f]+)$/.exec(u.pathname);
     if (m) {

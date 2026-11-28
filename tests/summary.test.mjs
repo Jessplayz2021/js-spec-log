@@ -8,7 +8,7 @@ import { LOGIN, LOG_REPO, NOW, TODAY, TZ, PUBLIC_OWN, PUBLIC_OTHER, PRIVATE, SEC
 
 const FROM = NOW - 86_400_000;
 
-function build(w, { extraPublicRepos = [], branches = null, local = [] } = {}) {
+function build(w, { extraPublicRepos = [], branches = null, local = [], repoChecks = [] } = {}) {
   const privacy = createPrivacy({ login: LOGIN, extraPublicRepos });
   const pushCommits = new Map();
   for (const e of w.events.filter((x) => x.type === 'PushEvent')) {
@@ -19,7 +19,7 @@ function build(w, { extraPublicRepos = [], branches = null, local = [] } = {}) {
     return { repo: r, branch, base: 'main', ahead };
   });
   const data = { contributions: w.summary.contributions, mergedPrs: w.summary.merged, openedPrs: w.summary.opened, openPrs: w.summary.open, ownedRepos: w.summary.repositories };
-  return buildSummary({ privacy, login: LOGIN, logRepo: LOG_REPO, from: FROM, to: NOW, data, events: w.events, pushCommits, branches: branches ?? defaultBranches, local });
+  return buildSummary({ privacy, login: LOGIN, logRepo: LOG_REPO, from: FROM, to: NOW, data, events: w.events, pushCommits, branches: branches ?? defaultBranches, local, repoChecks });
 }
 const render = (model) => renderMarkdown(model, { date: TODAY, timeZone: TZ, generatedAt: NOW, sinceLastLog: false });
 
@@ -188,4 +188,18 @@ test('the log header says it was automatic and which window it covers', () => {
   assert.match(md, /^# Daily log: Saturday 28 November 2026$/m);
   assert.match(md, /Written automatically by \[JS SPEC \/\/ DAILY LOG\]\(\.\.\/\.\.\/\.\.\/README\.md\)/);
   assert.match(md, /covers the last 24 hours: Fri, 27 Nov 2026, 21:00 to Sat, 28 Nov 2026, 21:00/);
+});
+
+test('PRIVACY: an event saying "public" is not enough to name a repo (it is the visibility back then)', () => {
+  const w = quietWorld();
+  const name = `${LOGIN}/went-private`;
+  const p = push(name, { at: hoursAgo(3), isPublic: true, before: 'f'.repeat(40), head: '1'.repeat(40) });
+  w.events.push(p);
+  w.compare[`${name} ${'f'.repeat(40)}...${'1'.repeat(40)}`] = [commit(30, { at: hoursAgo(3) })];
+  const md = render(build(w));
+  assert.doesNotMatch(md, /went-private/);
+  assert.match(md, /1 commit in a private project/);
+  // A live lookup that says it's public (under the same name) is what makes it nameable.
+  const confirmed = render(build(w, { repoChecks: [{ nameWithOwner: name, isPrivate: false }] }));
+  assert.match(confirmed, /\[went\\-private\]\(https:\/\/github\.com\/sam-dev\/went-private\): 1 commit/);
 });

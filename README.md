@@ -52,7 +52,7 @@ This repo can be public while much of my work isn't, so the rule is strict and d
 | Public but **owned by someone else** | Counted only: "1 PR merged in a project owned by someone else" |
 | Visibility **unknown** or contradictory | Treated as private |
 
-- Visibility comes from the API's own flags (`isPrivate` in GraphQL, `public` on events) at run time. There's no hard-coded list of repos, so making a repo private hides it from the next log onwards.
+- Visibility comes from what the API says at run time: `isPrivate` in GraphQL, or a live `GET /repos/{owner}/{name}` for a repo only the events feed mentions. An event's own `public` flag is the visibility *when the event happened*, so it can only hide a repo, never reveal one, and a repo that has been renamed or transferred since stays anonymous under its old name. There's no hard-coded list of repos, so making a repo private hides it from the next log onwards.
 - Anonymous items are reduced to a count as they're read, so the summary that gets turned into Markdown holds **no repo name, title, branch name or URL** for them at all. The tests check that private names and titles never reach the log, the README, the commit message or the console.
 - `extraPublicRepos` can only add public repos you don't own. It can never unmask a private one.
 - The one-line summary (commit message and README) is counts only, even for public repos.

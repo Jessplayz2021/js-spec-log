@@ -7,7 +7,7 @@ import path from 'node:path';
 import { runDaily, assertToday, ALREADY_ACTIVE, EXIT } from '../lib/run.mjs';
 import { parseArgs } from '../daily.mjs';
 import { readRuns } from '../lib/runlog.mjs';
-import { APP_DIR, NOW, TODAY, TOKEN, TZ, SECRETS, LOGIN, PUBLIC_OWN, quietWorld, mixedWorld, addToolPush, push, hoursAgo, fakeGitHub, capture, tempRepo, git, snapshot } from './helpers.mjs';
+import { APP_DIR, NOW, TODAY, TOKEN, TZ, SECRETS, LOGIN, PUBLIC_OWN, quietWorld, mixedWorld, addToolPush, push, commit, hoursAgo, fakeGitHub, capture, tempRepo, git, snapshot } from './helpers.mjs';
 
 const LOG_FILE = 'logs/2026/11/2026-11-28.md';
 const NO_TASK = async () => ({ supported: true, installed: false });
@@ -370,4 +370,26 @@ test('a failed push is caught up by the next day\'s run: both commits are pushed
     'Daily log 2026-11-28: quiet day, no changes since the last log',
     'Initial commit',
   ].join('\n'));
+});
+
+test('PRIVACY: repos known only from the events feed are looked up live; renamed or now-private ones stay anonymous', async (t) => {
+  const dir = await tempRepo(t);
+  const w = quietWorld();
+  const add = (name, n) => {
+    const p = push(name, { at: hoursAgo(22), isPublic: true, before: String(n).repeat(40), head: String(n + 1).repeat(40) });
+    w.events.push(p);
+    w.compare[`${name} ${String(n).repeat(40)}...${String(n + 1).repeat(40)}`] = [commit(40 + n, { at: hoursAgo(22) })];
+  };
+  add(`${LOGIN}/old-public-name`, 2);   // renamed since: GitHub answers with the new name
+  add(`${LOGIN}/made-private-today`, 4); // public when pushed, private now
+  add(`${LOGIN}/still-public`, 6);       // public then and now
+  w.repos[`${LOGIN}/old-public-name`] = { full_name: `${LOGIN}/new-private-name`, private: true };
+  w.repos[`${LOGIN}/made-private-today`] = { full_name: `${LOGIN}/made-private-today`, private: true };
+  w.repos[`${LOGIN}/still-public`] = { full_name: `${LOGIN}/still-public`, private: false };
+  const { result, text, calls } = await run(dir, w, { mode: 'dry-run' });
+  assert.equal(result.outcome, 'dry-run', text);
+  for (const s of ['old-public-name', 'new-private-name', 'made-private-today']) assert.equal(text.includes(s), false, `named ${s}`);
+  assert.match(text, /\[still\\-public\]\(https:\/\/github\.com\/sam-dev\/still-public\): 1 commit/);
+  assert.match(text, /2 commits across 2 private projects/);
+  assert.equal(calls.filter((c) => c.method === 'GET' && /\/repos\/[^/]+\/[^/]+$/.test(new URL(c.url).pathname)).length, 3);
 });
