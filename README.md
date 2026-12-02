@@ -57,14 +57,14 @@ This repo can be public while much of my work isn't, so the rule is strict and d
 - `extraPublicRepos` can only add public repos you don't own. It can never unmask a private one.
 - **Counts and links only, even for public repos.** PR and issue titles and branch names are dropped as they're read, so whatever a title says never ends up in this public log. A public PR shows as a link like `js-spec-tune#2`, and a branch as "a branch with 3 commits not merged yet". The one-line summary (commit message and README) is counts only.
 - The little outside text that's left (notes from local apps, like car names) is Markdown-escaped, so it can't turn into a link, an image, HTML, a table or a mention.
-- The GitHub token comes from the GitHub CLI, stays in memory, and is never logged, saved or put in an error message.
+- The GitHub token comes from the GitHub CLI (`gh auth token --user <ghUser>`: only that account's token, never whichever account is active in `gh`), stays in memory, and is never logged, saved or put in an error message.
 - **Read-only on GitHub:** REST `GET`s to `api.github.com` and GraphQL *queries* only. A guard refuses any GraphQL text containing `mutation` or `subscription` before it's sent. The only thing it changes is this repo, through `git`.
 
 ## Set it up
 
 You need [Node.js](https://nodejs.org/) **22 or newer**, [Git](https://git-scm.com/) and the [GitHub CLI](https://cli.github.com/). There's nothing to `npm install`.
 
-1. Sign in to the GitHub CLI once: `gh auth login`. Check with `gh auth status`.
+1. Sign in to the GitHub CLI once as **Jessplayz2021**: `gh auth login`. Check with `gh auth status`. The log reads that account's token only (`gh auth token --user Jessplayz2021`; another account is `ghUser` in `config.json`), never whichever account is active in `gh`, so an agent's bot account signed in to `gh` can't become the log. If `gh` isn't signed in as that account, or GitHub says the token is someone else's, the run stops with exit code `3` and writes nothing: it never falls back to another account.
 2. Make sure git knows who you are in this repo (`git config user.name` and `git config user.email`). Commits use that identity.
 3. Optional: copy `config.example.json` to `config.json` and change settings (see below).
 4. Try it without changing anything:
@@ -87,7 +87,7 @@ npm test                   run the tests (no network)
 
 `--dry-run` touches nothing: no files, no commit, no push, not even the run log. Combine it with `--force` to preview a log on a day you've already been active. `--force` also skips the `notBefore` time check, since you're running it by hand.
 
-Exit codes: `0` done (including "nothing to do"), `1` error, `2` setup problem (bad config, not a git repo, no git identity, uncommitted changes in README.md, a date other than today), `3` GitHub CLI missing or not logged in, `4` committed but the push failed. The commit is kept, and the next run that writes a log pushes it too (or run `git push` yourself). If a commit fails, the log file and README are put back as they were.
+Exit codes: `0` done (including "nothing to do"), `1` error, `2` setup problem (bad config, not a git repo, no git identity, uncommitted changes in README.md, a date other than today), `3` GitHub CLI missing or not logged in as `ghUser` (or GitHub says the token is someone else's), `4` committed but the push failed. The commit is kept, and the next run that writes a log pushes it too (or run `git push` yourself). If a commit fails, the log file and README are put back as they were.
 
 Every real run adds a line to `data/runs.jsonl` (git-ignored, last 200 runs kept). The scheduled run's console output is saved in `data/last-output.txt`.
 
@@ -119,6 +119,7 @@ Settings live in `config.json` next to `daily.mjs`. It's git-ignored; copy `conf
 | Key | Default | What it does |
 |---|---|---|
 | `enabled` | `true` | `false` turns the tool off without removing the schedule. |
+| `ghUser` | `"Jessplayz2021"` | The GitHub account to log for. Its token is read with `gh auth token --user`, and a token whose GitHub login is anyone else's stops the run (exit `3`). |
 | `timeZone` | `"Europe/London"` | Your local day. Any IANA zone name works. |
 | `quietDays` | `"skip"` | On a day with nothing done and nothing in progress: `"skip"` commits nothing, `"log"` commits a short "Quiet day" note. |
 | `notBefore` | `"18:00"` | Never write a log earlier than this local time (stops a catch-up run just after midnight). `--force` ignores it. |

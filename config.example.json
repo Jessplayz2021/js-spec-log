@@ -1,5 +1,6 @@
 {
   "enabled": true,
+  "ghUser": "Jessplayz2021",
   "timeZone": "Europe/London",
   "quietDays": "skip",
   "notBefore": "18:00",

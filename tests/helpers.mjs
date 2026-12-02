@@ -210,7 +210,8 @@ export async function tempRepo(t, { config } = {}) {
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   await fs.copyFile(path.join(APP_DIR, 'README.md'), path.join(dir, 'README.md'));
   await fs.writeFile(path.join(dir, '.gitignore'), 'data/\nconfig.json\n');
-  if (config) await fs.writeFile(path.join(dir, 'config.json'), JSON.stringify(config));
+  // The app is pinned to config "ghUser" (js-spec-idm#75); the fake world signs in as LOGIN.
+  await fs.writeFile(path.join(dir, 'config.json'), JSON.stringify({ ghUser: LOGIN, ...config }));
   await git(dir, 'init', '-q', '-b', 'main');
   await git(dir, 'config', 'user.name', 'Test Person');
   await git(dir, 'config', 'user.email', 'test@example.com');
