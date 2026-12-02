@@ -5,7 +5,7 @@
 //   node mirror.mjs --dry-run    list the repos and what would happen to each; clone, fetch and write nothing
 //
 // Exit codes: 0 every mirror up to date (or mirrors turned off), 1 at least one repo failed,
-//             2 setup problem (bad config, mirrors folder inside a git checkout),
+//             2 setup problem (bad config, mirrors folder inside a git checkout, git not found),
 //             3 GitHub CLI missing or not signed in as ghUser (or the token is someone else's).
 
 import path from 'node:path';
@@ -16,12 +16,12 @@ const HELP = `JS SPEC // MIRRORS - a local "git clone --mirror" of every JS Spec
 
 Usage: node mirror.mjs [--dry-run] | --help
 
-  (no options)  clone any repo not mirrored yet and update the rest (git remote update --prune)
+  (no options)  clone any repo not mirrored yet and update the rest (git fetch --prune origin)
   --dry-run     list the repos and what would happen to each; clone, fetch and write nothing
 
 Mirrors go to Documents\\JSspec-mirrors in your home folder unless "mirrors.dir" in config.json
-says otherwise. It never pushes. Exit codes: 0 ok, 1 a repo failed, 2 setup problem,
-3 GitHub CLI not signed in as ghUser.`;
+says otherwise. It never pushes. Exit codes: 0 ok, 1 a repo failed, 2 setup problem (bad
+config, mirrors folder inside a checkout, git not found), 3 GitHub CLI not signed in as ghUser.`;
 
 export function parseMirrorArgs(argv) {
   const opts = { dryRun: false, help: false };
