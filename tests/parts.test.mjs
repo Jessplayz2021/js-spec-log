@@ -174,7 +174,7 @@ test('token: read with execFile (no shell) from gh auth token', async () => {
   const { impl, calls } = fakeExecFile({ [gh]: { stdout: `${TOKEN}\n` } });
   const r = await readGhToken({ execFileImpl: impl, candidates: [gh] });
   assert.equal(r.token, TOKEN);
-  assert.deepEqual(calls[0].args, ['auth', 'token', '--hostname', 'github.com']);
+  assert.deepEqual(calls[0].args, ['auth', 'token', '--hostname', 'github.com', '--user', 'Jessplayz2021']);
   assert.equal(calls[0].opts.shell, undefined);
 });
 
