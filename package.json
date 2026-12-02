@@ -11,6 +11,7 @@
     "start": "node daily.mjs",
     "dry-run": "node daily.mjs --dry-run",
     "status": "node daily.mjs --status",
+    "mirror": "node mirror.mjs",
     "test": "node --test tests/"
   },
   "license": "MIT"

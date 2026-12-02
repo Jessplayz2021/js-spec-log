@@ -10,5 +10,15 @@
   "localSources": {
     "garage": { "enabled": false, "url": "http://127.0.0.1:4185/api/summary" },
     "matsumi": { "enabled": false, "url": "http://127.0.0.1:4174/api/runs" }
+  },
+  "mirrors": {
+    "enabled": true,
+    "dir": "",
+    "discover": true,
+    "prefix": "js-spec-",
+    "repos": ["JSspec-portfolio", "garden-ios-lab"],
+    "exclude": [],
+    "keepSnapshots": 7,
+    "budgetMinutes": 10
   }
 }
