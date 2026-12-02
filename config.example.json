@@ -16,7 +16,7 @@
     "dir": "",
     "discover": true,
     "prefix": "js-spec-",
-    "repos": ["JSspec-portfolio", "garden-ios-lab"],
+    "repos": ["JSspec-portfolio", "garden-ios-lab", "Darlings_corner"],
     "exclude": [],
     "keepSnapshots": 7,
     "budgetMinutes": 10

@@ -138,16 +138,16 @@ The `mirrors` settings are under [Nightly mirrors](#nightly-mirrors).
 
 ## Nightly mirrors
 
-So a GitHub outage or an account problem never means losing code or history, the nightly run also keeps a local **`git clone --mirror`** of every JS Spec repo: all branches and tags, updated with `git remote update --prune`. (Issues, PRs and comments aren't in git, so they aren't in a mirror.)
+So a GitHub outage or an account problem never means losing code or history, the nightly run also keeps a local **`git clone --mirror`** of every JS Spec repo: all branches and tags, updated with `git fetch --prune origin`. (Issues, PRs and comments aren't in git, so they aren't in a mirror.)
 
 - **Where:** `Documents\JSspec-mirrors\<repo>.git` in your home folder (worked out when it runs, never written into the code), or `mirrors.dir`. Keep it out of anything that syncs somewhere public.
-- **Which repos:** every repo `ghUser` owns whose name starts with `js-spec-` (read from GitHub's API each night, so a new repo is picked up by itself), plus `JSspec-portfolio` and `garden-ios-lab`. If GitHub can't list them, the repos already mirrored are still updated and the report says so.
+- **Which repos:** every repo `ghUser` owns whose name starts with `js-spec-` (read from GitHub's API each night, so a new repo is picked up by itself), plus `JSspec-portfolio`, `garden-ios-lab` and `Darlings_corner`. If GitHub can't list them, the repos already mirrored are still updated and the report says so.
 - **The same account as the log, failing closed:** the token is `gh auth token --user <ghUser>`, and `GET /user` must say it's `ghUser`'s, or nothing is cloned or fetched (exit `3`).
 - **The token never touches the disk.** git gets it in its environment, for that one process: an `Authorization` header for `https://github.com/` only (through `GIT_CONFIG_COUNT`), with credential helpers switched off. It's never on a command line, in a remote URL, in a mirror's config, in `data/` or in the output (the tests check all of these).
-- **Read-only.** A guard refuses every git command except `clone --mirror`, `remote update`, `rev-parse`, `for-each-ref`, listing remotes, reading config, and the safety settings below. There's no push anywhere in it.
-- **Only its own mirrors.** Before touching `<repo>.git` it checks that it's a folder (not a link), a **bare** repository, with `remote.origin.mirror = true`, an origin of exactly `https://github.com/<ghUser>/<repo>.git` and the mirror fetch setting `+refs/*:refs/*`. Anything else (a checkout, a plain bare repo, a mirror of something else, an ordinary folder) is reported as `REFUSED` and left exactly as it was. It also refuses a mirrors folder inside a `.git` folder or inside a checkout that has a remote, so the mirrors can't be swept into some repo's commit. A new clone is made under a temporary name and only renamed into place once it's complete.
+- **Read-only.** A guard refuses every git command except `clone --mirror`, `fetch --prune origin` (origin only, never every remote), `rev-parse`, `for-each-ref`, listing remotes, reading config, and the safety settings below. There's no push anywhere in it.
+- **Only its own mirrors.** Before touching `<repo>.git` it checks that it's a folder (not a link), a **bare** repository, with `remote.origin.mirror = true`, an origin of exactly `https://github.com/<ghUser>/<repo>.git` and the mirror fetch setting `+refs/*:refs/*`, no remote other than `origin`, and none of its own `url.*`, `http.*` or `include.*` settings (which could send the fetch, with the token header, somewhere else). Anything else (a checkout, a plain bare repo, a mirror of something else, a mirror with an extra remote or a redirect, an ordinary folder) is reported as `REFUSED` and left exactly as it was. It also refuses a mirrors folder inside a `.git` folder or inside a checkout that has a remote, so the mirrors can't be swept into some repo's commit. A new clone is made under a temporary name and only renamed into place once it's complete.
 - **`--prune` never loses history.** It only removes branches and tags GitHub deleted. Each mirror has automatic garbage collection turned off (`gc.auto 0`, `maintenance.auto false`, `gc.pruneExpire never`, reflogs kept), so old commits stay, and every time a mirror's refs change the new state is saved as `<repo>.git\jsspec-snapshots\<UTC time>.refs` (the newest `keepSnapshots`, default 7, are kept). To undo a force-push, find the old commit in a snapshot, then `git --git-dir="<mirror>" branch rescue <sha>` and `git clone --branch rescue "<mirror>" <somewhere>`. Copy it out before the next nightly run, which prunes the `rescue` branch again.
-- **One repo failing doesn't stop the others.** Each repo's result (`cloned`, `updated`, `REFUSED`, `FAILED`, or `SKIPPED` when the run is out of time) is printed and saved in `data/mirrors.json` with its last good mirror time, and `node daily.mjs --status` shows it. Each night stops starting new repos after `budgetMinutes` (the scheduled task is stopped after 15 minutes), and the rest are done the next night.
+- **One repo failing doesn't stop the others.** Each repo's result (`cloned`, `updated`, `REFUSED`, `FAILED`, or `SKIPPED` when the run is out of time) is printed and saved in `data/mirrors.json` with its last good mirror time, and `node daily.mjs --status` shows it. Each night stops starting new repos after `budgetMinutes`, and the rest are done the next night. In the scheduled run, `run-daily.cmd` hands over the time it started (`JSSPEC_RUN_STARTED`), so the budget counts from the start of the whole run, log included; no clone or fetch is allowed to run past the budget, or past a minute before the task's 15-minute limit, and a repo isn't started with less than 30 seconds left. Run by hand, the budget counts from when `mirror.mjs` started.
 
 | `mirrors.` key | Default | What it does |
 |---|---|---|
@@ -155,12 +155,12 @@ So a GitHub outage or an account problem never means losing code or history, the
 | `dir` | `""` | Full path of the mirrors folder. Empty: `Documents\JSspec-mirrors` in your home folder. |
 | `discover` | `true` | Also mirror every repo `ghUser` owns whose name starts with `prefix`. |
 | `prefix` | `"js-spec-"` | The name start `discover` looks for. |
-| `repos` | `["JSspec-portfolio", "garden-ios-lab"]` | More of `ghUser`'s repos to mirror, by name (no owner). |
+| `repos` | `["JSspec-portfolio", "garden-ios-lab", "Darlings_corner"]` | More of `ghUser`'s repos to mirror, by name (no owner). |
 | `exclude` | `[]` | Repo names never to mirror. |
 | `keepSnapshots` | `7` | How many earlier states of each mirror's refs to keep (1 to 365). |
-| `budgetMinutes` | `10` | Stop starting new repos after this many minutes. |
+| `budgetMinutes` | `10` | Stop starting new repos after this many minutes (from the start of the nightly run; never past 14 minutes into it). |
 
-Exit codes for `node mirror.mjs`: `0` every mirror up to date (or mirrors off), `1` at least one repo failed, was refused or was skipped, or GitHub couldn't list the repos, `2` setup problem (bad config, mirrors folder inside a repo), `3` GitHub CLI missing or not signed in as `ghUser` (or the token is someone else's).
+Exit codes for `node mirror.mjs`: `0` every mirror up to date (or mirrors off), `1` at least one repo failed, was refused or was skipped, or GitHub couldn't list the repos, `2` setup problem (bad config, mirrors folder inside a repo, git not found), `3` GitHub CLI missing or not signed in as `ghUser` (or the token is someone else's).
 
 ## How "already active today" works
 
@@ -196,7 +196,7 @@ install-schedule.ps1   adds the task; uninstall-schedule.ps1 removes it
 tests/                 node:test suite with made-up GitHub responses and a fake fetch
 ```
 
-`npm test` (or `node --test tests/`) runs everything without the network: day boundaries and DST, the activity check (including ignoring the tool's own commits), summary building, privacy, Markdown escaping, quiet days, no backfilling, dry runs writing nothing, the mutation guard, the token never leaking, the README update and the real git steps in a temporary repo. The mirror tests run real git against fake remotes (bare repos in a temporary folder, reached by `file://` URLs): set-up and update, prune, force-push recovery, snapshot rotation, failure reporting, refusing anything that isn't its own mirror, and the token staying out of every command line, file and message.
+`npm test` (or `node --test tests/`) runs everything without the network: day boundaries and DST, the activity check (including ignoring the tool's own commits), summary building, privacy, Markdown escaping, quiet days, no backfilling, dry runs writing nothing, the mutation guard, the token never leaking, the README update and the real git steps in a temporary repo. The mirror tests run real git against fake remotes (bare repos in a temporary folder, reached by `file://` URLs): set-up and update, prune, force-push recovery, snapshot rotation, failure reporting, the time budget, a missing git, refusing anything that isn't its own mirror (extra remotes and local redirects included), and the token staying out of every command line, file and message.
 
 ## Licence
 

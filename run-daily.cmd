@@ -14,6 +14,10 @@ if not defined NODE (
   exit /b 2
 )
 if not exist data mkdir data
+rem When this run started (ms since 1970), so the mirrors' time budget counts from here, not from
+rem when mirror.mjs starts after the log (js-spec-idm#92).
+set "JSSPEC_RUN_STARTED="
+for /f "usebackq delims=" %%T in (`call "%NODE%" -e "process.stdout.write(String(Date.now()))"`) do set "JSSPEC_RUN_STARTED=%%T"
 "%NODE%" daily.mjs %* > data\last-output.txt 2>&1
 set "CODE=%ERRORLEVEL%"
 rem Nightly local mirrors (js-spec-idm#86). Not with options like --dry-run: those are for the log.

@@ -11,6 +11,7 @@ import { validateConfig, DEFAULT_CONFIG } from '../lib/config.mjs';
 import {
   runMirrors, MIRROR_EXIT, SNAPSHOT_DIR, assertMirrorGitArgs, mirrorEnv, createMirrorGit, inspectMirror,
   writeSnapshot, rotateSnapshots, listSnapshots, defaultMirrorsDir, githubRemote, pickRepos, mirrorStatusLines, tokenForms,
+  runStartFromEnv, mirrorDeadline, RUN_STARTED_ENV, TASK_LIMIT_MINUTES,
 } from '../lib/mirror.mjs';
 import { isRepoBaseName } from '../lib/config.mjs';
 import { parseMirrorArgs } from '../mirror.mjs';
@@ -147,7 +148,7 @@ async function allText(dir) {
 
 test('mirrors config: defaults, and bad values are errors', () => {
   const d = validateConfig({}).config.mirrors;
-  assert.deepEqual(d, { enabled: true, dir: '', discover: true, prefix: 'js-spec-', repos: ['JSspec-portfolio', 'garden-ios-lab'], exclude: [], keepSnapshots: 7, budgetMinutes: 10 });
+  assert.deepEqual(d, { enabled: true, dir: '', discover: true, prefix: 'js-spec-', repos: ['JSspec-portfolio', 'garden-ios-lab', 'Darlings_corner'], exclude: [], keepSnapshots: 7, budgetMinutes: 10 });
   assert.equal(Object.isFrozen(DEFAULT_CONFIG.mirrors), true);
 
   const dir = path.resolve(os.tmpdir(), 'somewhere', 'mirrors');
@@ -166,7 +167,7 @@ test('mirrors config: defaults, and bad values are errors', () => {
     assert.equal(validateConfig({ mirrors: bad }).errors.length, 1, `rejects ${JSON.stringify(bad)}`);
   }
   assert.equal(validateConfig({ mirrors: [] }).errors.length, 1);
-  for (const name of ['js-spec-hub', 'JSspec-portfolio', 'garden-ios-lab', 'a.b_c-d']) assert.ok(isRepoBaseName(name));
+  for (const name of ['js-spec-hub', 'JSspec-portfolio', 'garden-ios-lab', 'Darlings_corner', 'a.b_c-d']) assert.ok(isRepoBaseName(name));
 });
 
 test('mirrors config: the default folder comes from the home folder at run time, never a fixed path', async () => {
@@ -176,6 +177,7 @@ test('mirrors config: the default folder comes from the home folder at run time,
   const example = JSON.parse(await fs.readFile(path.join(APP_DIR, 'config.example.json'), 'utf8'));
   assert.deepEqual(validateConfig(example).errors, []);
   assert.equal(example.mirrors.dir, '');
+  assert.deepEqual(example.mirrors.repos, [...DEFAULT_CONFIG.mirrors.repos], 'the example lists the same extra repos as the defaults');
   const source = await fs.readFile(path.join(APP_DIR, 'lib', 'mirror.mjs'), 'utf8');
   assert.doesNotMatch(source, /[A-Z]:\\\\Users|\/Users\/|\/home\//, 'no personal path in the code');
 });
@@ -195,18 +197,25 @@ test('run-daily.cmd runs mirror.mjs after the log, only as the schedule runs it 
   const mirrorLine = lines.findIndex((l) => /"%NODE%" mirror\.mjs >> data\\last-output\.txt 2>&1/.test(l));
   assert.ok(daily >= 0 && skip > daily && mirrorLine > skip, 'daily.mjs, then the no-options check, then mirror.mjs');
   assert.ok(!lines[mirrorLine].includes('%*'), 'mirror.mjs is never handed the log\'s options');
+  // js-spec-idm#92: the start of the whole run is handed to mirror.mjs, set before the log runs.
+  const started = lines.findIndex((l) => l.includes(`set "${RUN_STARTED_ENV}=%%T"`) && /Date\.now\(\)/.test(l));
+  assert.ok(started >= 0 && started < daily, `${RUN_STARTED_ENV} is set before daily.mjs runs`);
 });
 
 // ---------------------------------------------------------------- the read-only guard and the token
 
-test('read-only guard: only clone --mirror, remote update, rev-parse, for-each-ref and config reads/safety settings', async () => {
+test('read-only guard: only clone --mirror, fetch --prune origin, rev-parse, for-each-ref and config reads/safety settings', async () => {
   for (const args of [
-    ['clone', '--mirror', '--quiet', '--', 'url', 'dir'], ['remote', 'update', '--prune'], ['rev-parse', '--is-bare-repository'],
+    ['clone', '--mirror', '--quiet', '--', 'url', 'dir'], ['fetch', '--prune', 'origin'], ['rev-parse', '--is-bare-repository'],
     ['for-each-ref', '--format=%(refname)'], ['config', '--get', 'remote.origin.url'], ['config', '--get-all', 'remote.origin.fetch'],
+    ['config', '--local', '--name-only', '--get-regexp', '^(url|http|include|includeif)\\.'],
     ['config', 'gc.auto', '0'], ['--version'], ['remote'],
   ]) assert.doesNotThrow(() => assertMirrorGitArgs(args), args.join(' '));
   for (const args of [
     ['push', 'origin', 'main'], ['push', '--mirror'], ['fetch', 'origin'], ['clone', 'url', 'dir'], ['remote', 'add', 'x', 'url'],
+    ['remote', 'update', '--prune'], ['remote', 'update'], ['fetch', '--prune', 'other'], ['fetch', '--all', '--prune'], ['fetch', '--prune', 'origin', 'main'],
+    ['fetch', '--prune', 'https://example.com/x.git'], ['fetch', '--prune', '--', 'origin'],
+    ['config', '--get-regexp', '.*'], ['config', '--local', '--name-only', '--get-regexp', '.*'], ['config', '--local', '--get-regexp', '^(url|http|include|includeif)\\.'],
     ['remote', 'set-url', 'origin', 'url'], ['remote', 'remove', 'origin'], ['config', 'remote.origin.url', 'https://x@github.com/'], ['config', '--get', 'user.password'],
     ['config', 'credential.helper', 'store'], ['gc', '--prune=now'], ['reset', '--hard'], ['update-ref', '-d', 'refs/heads/main'], ['--version', 'x'],
   ]) assert.throws(() => assertMirrorGitArgs(args), /Refused/, args.join(' '));
@@ -341,7 +350,7 @@ test('first run: a bare --mirror clone of every repo, with all branches and tags
     assert.equal(await fs.readFile(path.join(dir, SNAPSHOT_DIR, snaps[0]), 'utf8'), `${refs}\n`);
   }
   assert.deepEqual((await fs.readdir(w.mirrors)).sort(), ['JSspec-portfolio.git', 'js-spec-alpha.git'], 'no half-made clones left behind');
-  const allowed = new Set(['--version', 'clone', 'remote', 'rev-parse', 'for-each-ref', 'config']);
+  const allowed = new Set(['--version', 'clone', 'fetch', 'remote', 'rev-parse', 'for-each-ref', 'config']);
   for (const c of spy.calls) assert.ok(allowed.has(subcommand(c.args)), c.args.join(' '));
   const state = await readMirrorState(w);
   assert.equal(state.lastRun.outcome, 'ok');
@@ -366,9 +375,13 @@ test('update: new work arrives, --prune removes a branch GitHub deleted, and a f
   await git(work, 'push', '-q', '--force', 'origin', 'main');
   await git(work, 'push', '-q', 'origin', 'main:refs/heads/new-work');
 
-  const { result, text } = await mirror(w);
+  const spy = spyExec();
+  const { result, text } = await mirror(w, { execFileImpl: spy.impl });
   assert.equal(result.exitCode, MIRROR_EXIT.OK, text);
   assert.equal(result.results['js-spec-alpha'].result, 'updated');
+  // js-spec-idm#92: origin only, never "remote update" (which fetches every remote).
+  const fetches = spy.calls.filter((c) => ['fetch', 'remote'].includes(subcommand(c.args)) && c.args.length > 2);
+  assert.deepEqual(fetches.map((c) => c.args), [[`--git-dir=${dir}`, 'fetch', '--prune', 'origin']]);
   const refs = await refsIn(dir);
   assert.equal(refs, await refsIn(path.join(w.remotes, 'js-spec-alpha.git')));
   assert.doesNotMatch(refs, /refs\/heads\/gone/, 'pruned');
@@ -452,11 +465,89 @@ test('failures: one repo failing doesn\'t stop the others, and is reported', asy
 test('failures: the time budget stops new repos starting, and they wait for the next run', async (t) => {
   const w = await world(t, ['js-spec-alpha', 'js-spec-beta'], { config: { mirrors: { budgetMinutes: 10 } } });
   let clock = NOW;
-  const { result, text } = await mirror(w, { now: () => (clock += 6 * MINUTE) });
+  const { result, text } = await mirror(w, { now: () => (clock += 4 * MINUTE) });
   assert.equal(result.results['js-spec-alpha'].result, 'cloned');
   assert.equal(result.results['js-spec-beta'].result, 'skipped');
   assert.match(text, /Out of time/);
   assert.equal(result.exitCode, MIRROR_EXIT.FAILED);
+});
+
+test('time budget: counted from when run-daily.cmd started, and never past a minute before the task limit (js-spec-idm#92)', () => {
+  const T = NOW;
+  assert.equal(TASK_LIMIT_MINUTES, 15);
+  // Without run-daily.cmd's start time: as before, the budget counts from mirror.mjs's own start.
+  assert.equal(mirrorDeadline({ startedAt: T, budgetMinutes: 10 }), T + 10 * MINUTE);
+  assert.equal(mirrorDeadline({ startedAt: T, budgetMinutes: 30 }), T + 30 * MINUTE, 'run by hand there is no task limit');
+  // With it: from the run's start, so a slow log leaves the mirrors less time...
+  assert.equal(mirrorDeadline({ startedAt: T, runStartedAt: T - 4 * MINUTE, budgetMinutes: 10 }), T + 6 * MINUTE);
+  // ...and never later than 14 minutes after it, whatever budgetMinutes says.
+  assert.equal(mirrorDeadline({ startedAt: T, runStartedAt: T - 2 * MINUTE, budgetMinutes: 30 }), T + 12 * MINUTE);
+  assert.equal(mirrorDeadline({ startedAt: T, runStartedAt: T, budgetMinutes: 600 }), T + (TASK_LIMIT_MINUTES - 1) * MINUTE);
+
+  assert.equal(runStartFromEnv({ [RUN_STARTED_ENV]: String(T - 3 * MINUTE) }, T), T - 3 * MINUTE);
+  assert.equal(runStartFromEnv({ [RUN_STARTED_ENV]: ` ${T - 3 * MINUTE}\r` }, T), T - 3 * MINUTE, 'stray spaces from cmd are fine');
+  for (const bad of [undefined, '', 'soon', '12.5', '-5', String(T + 5 * MINUTE), String(T - 25 * 60 * MINUTE), '1e12']) {
+    assert.equal(runStartFromEnv({ [RUN_STARTED_ENV]: bad }, T), null, String(bad));
+  }
+  assert.equal(runStartFromEnv(undefined, T), null);
+});
+
+test('time budget: run-daily.cmd\'s start time limits each clone and fetch, and a repo isn\'t started with under 30 s left', async (t) => {
+  const T = NOW + 500 * 3_600_000;
+  const w = await world(t, ['js-spec-alpha']);
+  const runWith = async (runStarted, budgetMinutes) => {
+    await w.setConfig({ mirrors: { budgetMinutes } });
+    const spy = spyExec();
+    const env = { ...process.env, [RUN_STARTED_ENV]: runStarted === null ? '' : String(runStarted) };
+    const r = await mirror(w, { execFileImpl: spy.impl, now: () => T, env });
+    const timeouts = spy.calls.filter((c) => ['clone', 'fetch'].includes(subcommand(c.args))).map((c) => c.opts.timeout);
+    return { ...r, timeouts };
+  };
+
+  // The log took 9 of the 10 minutes: the clone gets the one minute left, not ten.
+  const a = await runWith(T - 9 * MINUTE, 10);
+  assert.equal(a.result.results['js-spec-alpha'].result, 'cloned', a.text);
+  assert.deepEqual(a.timeouts, [MINUTE]);
+
+  // A big budget can't push a fetch past a minute before the 15-minute task limit.
+  const b = await runWith(T - 7 * MINUTE, 60);
+  assert.equal(b.result.results['js-spec-alpha'].result, 'updated', b.text);
+  assert.deepEqual(b.timeouts, [7 * MINUTE]);
+
+  // 20 s left: not started at all (it used to get a 30 s minimum and overrun the budget).
+  const c = await runWith(T - 10 * MINUTE + 20_000, 10);
+  assert.equal(c.result.results['js-spec-alpha'].result, 'skipped');
+  assert.match(c.text, /Out of time \(budgetMinutes is 10, counted from when the nightly run started\)/);
+  assert.deepEqual(c.timeouts, []);
+  assert.equal(c.result.exitCode, MIRROR_EXIT.FAILED);
+
+  // Not set (run by hand) or nonsense: the budget counts from mirror.mjs's own start, as before.
+  for (const runStarted of [null, T + 60 * MINUTE]) {
+    const d = await runWith(runStarted, 10);
+    assert.equal(d.result.results['js-spec-alpha'].result, 'updated', d.text);
+    assert.deepEqual(d.timeouts, [10 * MINUTE]);
+  }
+});
+
+test('missing git: a short setup-problem message and exit code 2, no stack trace (js-spec-idm#92)', async (t) => {
+  const w = await world(t, ['js-spec-alpha']);
+  const tried = [];
+  const noGit = (file, args, opts, cb) => {
+    tried.push(file);
+    cb(Object.assign(new Error(`spawn ${file} ENOENT`), { code: 'ENOENT' }), '', '');
+  };
+  for (const dryRun of [false, true]) {
+    const { result, text } = await mirror(w, { execFileImpl: noGit, dryRun });
+    assert.equal(result.exitCode, MIRROR_EXIT.USAGE, text);
+    assert.equal(result.outcome, 'no-git');
+    assert.match(text, /git was not found\. Install Git for Windows/);
+    assert.match(text, /No repos were mirrored/);
+    assert.doesNotMatch(text, /GitError|\n\s+at |ENOENT/, 'no stack trace');
+    assert.equal(text.trim().split('\n').length, 1, 'one short line');
+  }
+  assert.ok(tried.length >= 2, 'every place git might be was tried');
+  assert.equal(await exists(w.mirrors), false, 'nothing was made');
+  assert.match((await mirrorStatusLines(w.app, 'Europe/London'))[0], /stopped before mirroring anything: git was not found/);
 });
 
 // ---------------------------------------------------------------- refusing anything that isn't a mirror
@@ -563,6 +654,49 @@ test('refuses a mirrors folder inside a checkout with a remote, or inside a .git
   assert.equal(ok.result.exitCode, MIRROR_EXIT.OK, ok.text);
   assert.equal(await git(checkout, 'remote'), '');
   assert.equal(await git(checkout, 'rev-list', '--all'), '');
+});
+
+test('refuses a mirror with other remotes, or local url/http/include settings, and fetches nothing there (js-spec-idm#92)', async (t) => {
+  const names = ['js-spec-extra', 'js-spec-insteadof', 'js-spec-proxy', 'js-spec-include', 'js-spec-ok'];
+  const w = await world(t, names);
+  assert.equal((await mirror(w)).result.exitCode, MIRROR_EXIT.OK);
+  const elsewhere = pathToFileURL(path.join(w.remotes, 'js-spec-ok.git')).href;
+  const setIn = (name, ...args) => git(w.mirrors, `--git-dir=${w.mirrorOf(name)}`, ...args);
+  await setIn('js-spec-extra', 'remote', 'add', 'upstream', elsewhere);
+  await setIn('js-spec-insteadof', 'config', `url.${elsewhere}.insteadOf`, w.urlFor(OWNER, 'js-spec-insteadof'));
+  await setIn('js-spec-proxy', 'config', 'http.proxy', 'http://127.0.0.1:9');
+  const extraConfig = path.join(w.base, 'extra.gitconfig');
+  await fs.writeFile(extraConfig, '[http]\n\tsslVerify = false\n');
+  await setIn('js-spec-include', 'config', 'include.path', extraConfig);
+
+  // New work upstream everywhere, so a fetch would show.
+  const before = {};
+  for (const name of names) {
+    await commitIn(w.work[name], 'more');
+    await git(w.work[name], 'push', '-q', 'origin', 'main');
+    before[name] = await refsIn(w.mirrorOf(name));
+  }
+  const spy = spyExec();
+  const { result, text } = await mirror(w, { execFileImpl: spy.impl });
+  assert.equal(result.exitCode, MIRROR_EXIT.FAILED);
+  assert.equal(result.results['js-spec-ok'].result, 'updated', 'a clean mirror still updates');
+  const reasons = {
+    'js-spec-extra': /other remotes besides origin \(upstream\)/,
+    'js-spec-insteadof': /url, http or include settings \(url\..*\.insteadof\)/,
+    'js-spec-proxy': /url, http or include settings \(http\.proxy\)/,
+    'js-spec-include': /url, http or include settings \(include\.path\)/,
+  };
+  for (const [name, re] of Object.entries(reasons)) {
+    const flag = `--git-dir=${w.mirrorOf(name)}`;
+    assert.equal(result.results[name].result, 'refused', name);
+    assert.match(result.results[name].message, re, name);
+    assert.match(text, new RegExp(`${name}\\s+REFUSED`));
+    const there = spy.calls.filter((c) => c.args[0] === flag);
+    assert.ok(there.every((c) => ['rev-parse', 'config', 'remote'].includes(subcommand(c.args))), `${name}: only read: ${there.map((c) => subcommand(c.args)).join(', ')}`);
+    assert.ok(there.filter((c) => subcommand(c.args) === 'config').every((c) => c.args[2].startsWith('--')), `${name}: no settings written`);
+    assert.equal(await refsIn(w.mirrorOf(name)), before[name], `${name}: nothing fetched`);
+  }
+  assert.notEqual(await refsIn(w.mirrorOf('js-spec-ok')), before['js-spec-ok']);
 });
 
 // ---------------------------------------------------------------- which repos
