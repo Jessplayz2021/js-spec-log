@@ -81,7 +81,7 @@ You need [Node.js](https://nodejs.org/) **22 or newer**, [Git](https://git-scm.c
 node daily.mjs             run normally (what the schedule runs)
 node daily.mjs --dry-run   print the log, the README change and the commit message; write nothing
 node daily.mjs --force     write today's log even if you've been active today (still today only)
-node daily.mjs --status    last run, next scheduled run, last mirror run, anything overdue, and whether today counts as active
+node daily.mjs --status    last run, commits not pushed yet, next scheduled run, last mirror run, anything overdue, and whether today counts as active
 node mirror.mjs            clone or update the local mirrors of every JS Spec repo (see "Nightly mirrors")
 node mirror.mjs --dry-run  list the repos and what would happen to each mirror; change nothing
 npm test                   run the tests (no network)
@@ -89,7 +89,7 @@ npm test                   run the tests (no network)
 
 `--dry-run` touches nothing: no files, no commit, no push, not even the run log. Combine it with `--force` to preview a log on a day you've already been active. `--force` also skips the `notBefore` time check, since you're running it by hand.
 
-Exit codes: `0` done (including "nothing to do"), `1` error, `2` setup problem (bad config, not a git repo, no git identity, uncommitted changes in README.md, a date other than today), `3` GitHub CLI missing or not logged in as `ghUser` (or GitHub says the token is someone else's), `4` committed but the push failed, `6` (`--status` only) the log or the mirrors are overdue, never ran, or can't be checked. After a `4`, the commit is kept, and the next run that writes a log pushes it too (or run `git push` yourself). If a commit fails, the log file and README are put back as they were.
+Exit codes: `0` done (including "nothing to do"), `1` error, `2` setup problem (bad config, not a git repo, no git identity, uncommitted changes in README.md, a date other than today), `3` GitHub CLI missing or not logged in as `ghUser` (or GitHub says the token is someone else's), `4` committed but the push failed, `6` (`--status` only) the log or the mirrors are overdue, never ran, or can't be checked. After a `4`, the commit is kept, and the next run that writes a log pushes it too (or run `git push` yourself); until then `--status` lists it under **Unpushed**. If a commit fails, the log file and README are put back as they were.
 
 Every real run adds a line to `data/runs.jsonl` (git-ignored, last 200 runs kept). The scheduled run's console output is saved in `data/last-output.txt`.
 
@@ -98,6 +98,7 @@ Every real run adds a line to `data/runs.jsonl` (git-ignored, last 200 runs kept
 `node daily.mjs --status` only reads; it writes nothing, not even the run log. It shows:
 
 - **Last run** of the daily log (from `data/runs.jsonl`), the **schedule** (the Task Scheduler entry, if there is one) and the **last mirror run** (from `data/mirrors.json`).
+- **Unpushed**: commits on this repo's current branch that are kept here but not pushed yet, which is what a failed push (exit `4`) leaves behind: how many, and the newest 5 with their short sha and subject. It compares with the branch on the remote a run pushes to (`origin`, or else the first remote), or else the branch's upstream, as this copy last saw it; it never fetches. With no remote, no remote branch to compare with yet, a detached HEAD or a folder that isn't its own git repository, it says so. It only runs read-only git commands, and it doesn't change the exit code.
 - **Overdue?** For the daily log and for the mirrors: when each last ran, how long ago, whether that run succeeded, and one of:
   - `on time`: it ran within the last `overdueHours` (26 by default, so a nightly job that runs a little late isn't flagged);
   - `OVERDUE`: it last ran longer ago than that;
@@ -229,7 +230,7 @@ lib/summary.mjs        data -> summary -> Markdown and the commit message (pure)
 lib/markdown.mjs       escaping and safe links
 lib/readme.mjs         the Recent days section
 lib/local.mjs          the optional local-app notes
-lib/git.mjs            add, commit, push: execFile, no shell, own repo only
+lib/git.mjs            add, commit, push: execFile, no shell, own repo only; unpushed commits for --status (read-only)
 lib/runlog.mjs         data/runs.jsonl and data/state.json
 lib/schedule.mjs       reads the Task Scheduler entry for --status
 lib/overdue.mjs        --status: are the log and the mirrors overdue? (reads their records only)
@@ -240,7 +241,7 @@ install-schedule.ps1   adds the task; uninstall-schedule.ps1 removes it
 tests/                 node:test suite with made-up GitHub responses and a fake fetch
 ```
 
-`npm test` (or `node --test tests/`) runs everything without the network: day boundaries and DST, the activity check (including ignoring the tool's own commits), summary building, privacy, Markdown escaping, quiet days, no backfilling, dry runs writing nothing, the mutation guard, the token never leaking, the README update, the real git steps in a temporary repo, and `--status`'s overdue check against a fake clock (on time, overdue, never ran, damaged records, switched off, and the exit codes). The mirror tests run real git against fake remotes (bare repos in a temporary folder, reached by `file://` URLs): set-up and update, prune, force-push recovery, snapshot rotation, failure reporting, the time budget, a missing git, refusing anything that isn't its own mirror (extra remotes and local redirects included), and the token staying out of every command line, file and message.
+`npm test` (or `node --test tests/`) runs everything without the network: day boundaries and DST, the activity check (including ignoring the tool's own commits), summary building, privacy, Markdown escaping, quiet days, no backfilling, dry runs writing nothing, the mutation guard, the token never leaking, the README update, the real git steps in a temporary repo, `--status`'s list of commits not pushed yet (against a bare repo in a temporary folder, read-only git only), and `--status`'s overdue check against a fake clock (on time, overdue, never ran, damaged records, switched off, and the exit codes). The mirror tests run real git against fake remotes (bare repos in a temporary folder, reached by `file://` URLs): set-up and update, prune, force-push recovery, snapshot rotation, failure reporting, the time budget, a missing git, refusing anything that isn't its own mirror (extra remotes and local redirects included), and the token staying out of every command line, file and message.
 
 ## Licence
 
