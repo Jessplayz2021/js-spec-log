@@ -4,10 +4,11 @@
 //   node daily.mjs              run normally (what the scheduled task does)
 //   node daily.mjs --dry-run    print exactly what would be written and committed; touch nothing
 //   node daily.mjs --force      ignore the "already active today" check (still today only, still honest)
-//   node daily.mjs --status     last run, next scheduled run, and whether today counts as active
+//   node daily.mjs --status     last run, next scheduled run, overdue jobs, and whether today counts as active
 //
 // Exit codes: 0 ok (including "nothing to do"), 1 error, 2 setup/usage problem,
-//             3 GitHub CLI missing or not logged in, 4 committed but the push failed.
+//             3 GitHub CLI missing or not logged in, 4 committed but the push failed,
+//             6 (--status only) the log or the mirrors are overdue, never ran, or can't be checked.
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,10 +22,11 @@ Usage: node daily.mjs [--dry-run] [--force] | --status | --help
                 write today's log, commit it and push it (if this repo has a remote)
   --dry-run     print the log, the README change and the commit message; write nothing
   --force       write today's log even if you've already been active today
-  --status      show the last run, the next scheduled run and whether today counts as active
+  --status      show the last run, the next scheduled run, whether the log or the mirrors are
+                overdue, and whether today counts as active
 
 It never writes a log for any day except today. Exit codes: 0 ok, 1 error, 2 setup problem,
-3 GitHub CLI not logged in, 4 committed but the push failed.`;
+3 GitHub CLI not logged in, 4 committed but the push failed, 6 (--status) something is overdue.`;
 
 export function parseArgs(argv) {
   const opts = { mode: 'run', force: false, date: null, help: false };

@@ -292,6 +292,8 @@ test('TOKEN: never appears in output, the run log, files or git history, even wh
 test('--status: last run, schedule and today\'s verdict; writes nothing', async (t) => {
   const dir = await tempRepo(t);
   await run(dir, quietWorld()); // leaves one run-log line
+  // A mirror run an hour ago, so nothing is overdue (tests/overdue.test.mjs covers the rest).
+  await fs.writeFile(path.join(dir, 'data', 'mirrors.json'), JSON.stringify({ lastRun: { at: hoursAgo(1.1), finishedAt: hoursAgo(1), dir: 'D:\\m', repos: 1, ok: 1, failed: [], outcome: 'ok' } }));
   const runsBefore = await fs.readFile(path.join(dir, 'data', 'runs.jsonl'), 'utf8');
   const cap = capture();
   const w = quietWorld();

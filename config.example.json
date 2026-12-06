@@ -7,6 +7,7 @@
   "extraPublicRepos": [],
   "logRepo": "",
   "inProgressDays": 14,
+  "overdueHours": 26,
   "localSources": {
     "garage": { "enabled": false, "url": "http://127.0.0.1:4185/api/summary" },
     "matsumi": { "enabled": false, "url": "http://127.0.0.1:4174/api/runs" }
@@ -19,6 +20,7 @@
     "repos": ["JSspec-portfolio", "garden-ios-lab", "Darlings_corner"],
     "exclude": [],
     "keepSnapshots": 7,
-    "budgetMinutes": 10
+    "budgetMinutes": 10,
+    "overdueHours": 26
   }
 }
