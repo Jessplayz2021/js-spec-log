@@ -210,3 +210,47 @@ test('unpushed: every answer becomes a plain line', () => {
   assert.equal(unpushedLines({ status: 'error', message: 'something odd' })[0], 'Unpushed:  can\'t tell: something odd');
   assert.equal(unpushedLines(undefined)[0], 'Unpushed:  can\'t tell.');
 });
+
+// ---------------------------------------------------------------- review fixes
+
+test('unpushed: the guard lets through only symbolic-ref\'s read form, and refuses any --output', () => {
+  for (const args of [['symbolic-ref', '--quiet', '--short', 'HEAD'], ['symbolic-ref', '-q', 'HEAD'], ['symbolic-ref', 'HEAD']]) {
+    assert.equal(isReadOnly(args), true, args.join(' '));
+  }
+  for (const args of [
+    ['symbolic-ref', 'HEAD', 'refs/heads/x'], ['symbolic-ref', '--quiet', 'HEAD', 'refs/heads/x'], ['symbolic-ref', '-m', 'why', 'HEAD', 'refs/heads/x'],
+    ['symbolic-ref', '-d', 'HEAD'], ['symbolic-ref', '--delete', 'HEAD'], ['symbolic-ref'], ['symbolic-ref', '--quiet'],
+    ['log', '--output=notes.txt', '-1'], ['log', '-1', '--output', 'notes.txt'], ['rev-list', '--output=x', 'HEAD'], ['rev-parse', '--output=x'],
+  ]) {
+    assert.equal(isReadOnly(args), false, args.join(' '));
+  }
+});
+
+test('unpushed: log.showSignature=true can\'t slip gpg lines in as commits', async (t) => {
+  const dir = await tempRepo(t);
+  await withRemote(t, dir);
+  await git(dir, 'push', '-q', 'origin', 'HEAD');
+  await git(dir, 'config', 'log.showSignature', 'true');
+  await commitEmpty(dir, 'Only this one');
+  // Real git, except that a log asked for signatures gets the lines gpg would add for a signed commit.
+  const calls = [];
+  const impl = (file, args, opts, cb) => {
+    calls.push(args);
+    if (args[0] !== 'log' || args.includes('--no-show-signature')) return execFile(file, args, opts, cb);
+    return execFile(file, args, opts, (err, stdout, stderr) => cb(err, `gpg: Signature made Sun Dec  6 12:00:00 2026\ngpg: Good signature from "Someone"\n${stdout}`, stderr));
+  };
+  const u = await createGit({ cwd: dir, execFileImpl: impl }).unpushed();
+  assert.equal(u.status, 'ok');
+  assert.equal(u.count, 1);
+  assert.deepEqual(u.commits.map((c) => c.subject), ['Only this one']);
+  assert.ok(calls.find((a) => a[0] === 'log').includes('--no-show-signature'));
+});
+
+test('unpushed: bidi controls are stripped from a subject, so it reads in the order it was written', async (t) => {
+  const dir = await tempRepo(t);
+  await withRemote(t, dir);
+  await git(dir, 'push', '-q', 'origin', 'HEAD');
+  await commitEmpty(dir, 'Fix \u202egnp.exe\u202c, \u2066a\u2069 \u2067b\u2069 \u2068c\u2069 \u202ad\u202c \u202be\u202c \u202df\u202c');
+  const u = await createGit({ cwd: dir }).unpushed();
+  assert.equal(u.commits[0].subject, 'Fix gnp.exe, a b c d e f');
+});
