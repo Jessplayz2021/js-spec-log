@@ -148,7 +148,7 @@ async function allText(dir) {
 
 test('mirrors config: defaults, and bad values are errors', () => {
   const d = validateConfig({}).config.mirrors;
-  assert.deepEqual(d, { enabled: true, dir: '', discover: true, prefix: 'js-spec-', repos: ['JSspec-portfolio', 'garden-ios-lab', 'Darlings_corner'], exclude: [], keepSnapshots: 7, budgetMinutes: 10 });
+  assert.deepEqual(d, { enabled: true, dir: '', discover: true, prefix: 'js-spec-', repos: ['JSspec-portfolio', 'garden-ios-lab', 'Darlings_corner'], exclude: [], keepSnapshots: 7, budgetMinutes: 10, overdueHours: 26 });
   assert.equal(Object.isFrozen(DEFAULT_CONFIG.mirrors), true);
 
   const dir = path.resolve(os.tmpdir(), 'somewhere', 'mirrors');

@@ -81,7 +81,7 @@ You need [Node.js](https://nodejs.org/) **22 or newer**, [Git](https://git-scm.c
 node daily.mjs             run normally (what the schedule runs)
 node daily.mjs --dry-run   print the log, the README change and the commit message; write nothing
 node daily.mjs --force     write today's log even if you've been active today (still today only)
-node daily.mjs --status    last run, next scheduled run, last mirror run, and whether today counts as active
+node daily.mjs --status    last run, next scheduled run, last mirror run, anything overdue, and whether today counts as active
 node mirror.mjs            clone or update the local mirrors of every JS Spec repo (see "Nightly mirrors")
 node mirror.mjs --dry-run  list the repos and what would happen to each mirror; change nothing
 npm test                   run the tests (no network)
@@ -89,9 +89,50 @@ npm test                   run the tests (no network)
 
 `--dry-run` touches nothing: no files, no commit, no push, not even the run log. Combine it with `--force` to preview a log on a day you've already been active. `--force` also skips the `notBefore` time check, since you're running it by hand.
 
-Exit codes: `0` done (including "nothing to do"), `1` error, `2` setup problem (bad config, not a git repo, no git identity, uncommitted changes in README.md, a date other than today), `3` GitHub CLI missing or not logged in as `ghUser` (or GitHub says the token is someone else's), `4` committed but the push failed. The commit is kept, and the next run that writes a log pushes it too (or run `git push` yourself). If a commit fails, the log file and README are put back as they were.
+Exit codes: `0` done (including "nothing to do"), `1` error, `2` setup problem (bad config, not a git repo, no git identity, uncommitted changes in README.md, a date other than today), `3` GitHub CLI missing or not logged in as `ghUser` (or GitHub says the token is someone else's), `4` committed but the push failed, `6` (`--status` only) the log or the mirrors are overdue, never ran, or can't be checked. After a `4`, the commit is kept, and the next run that writes a log pushes it too (or run `git push` yourself). If a commit fails, the log file and README are put back as they were.
 
 Every real run adds a line to `data/runs.jsonl` (git-ignored, last 200 runs kept). The scheduled run's console output is saved in `data/last-output.txt`.
+
+### `--status`
+
+`node daily.mjs --status` only reads; it writes nothing, not even the run log. It shows:
+
+- **Last run** of the daily log (from `data/runs.jsonl`), the **schedule** (the Task Scheduler entry, if there is one) and the **last mirror run** (from `data/mirrors.json`).
+- **Overdue?** For the daily log and for the mirrors: when each last ran, how long ago, whether that run succeeded, and one of:
+  - `on time`: it ran within the last `overdueHours` (26 by default, so a nightly job that runs a little late isn't flagged);
+  - `OVERDUE`: it last ran longer ago than that;
+  - `NEVER RAN`: there's no record of it at all;
+  - `CAN'T TELL`: the record is damaged (or says it ran in the future), so there's no way to know.
+
+  A job switched off in `config.json` isn't checked. The limits are `overdueHours` and `mirrors.overdueHours` (see [Configuration](#configuration)).
+- **Today**: whether today already counts as active on GitHub.
+
+If anything is overdue, never ran or can't be told, it ends with an `ATTENTION:` line and exits with **`6`**, so another tool can check `node daily.mjs --status` and act on a non-zero exit. When it couldn't check GitHub it keeps that exit code (`3`, or `1`) instead, and still prints the overdue check.
+
+### If `--status` says overdue
+
+It means the nightly run hasn't happened (or hasn't been recorded) for over a day. Most often the scheduled task is missing, disabled, or can't start. Check, in this order:
+
+1. **Is the task there?** Open Task Scheduler (Start, type `Task Scheduler`), click **Task Scheduler Library** and look for **JS SPEC Daily Log**. Or in PowerShell:
+
+   ```text
+   Get-ScheduledTask -TaskName 'JS SPEC Daily Log' | Get-ScheduledTaskInfo
+   ```
+
+   If it isn't there, it was never installed (or was removed). Installing it is your call: see [The daily schedule](#the-daily-schedule-windows).
+2. **Is it enabled, and when did it last run?** In Task Scheduler the task's **Status** should be `Ready`, and **Last Run Time**, **Last Run Result** and **Next Run Time** say what happened. `0x0` is success; `0x5` means the log was fine but a mirror wasn't; other numbers are the exit codes above. The **History** tab (if history is turned on) shows each start. The task only runs while you're logged on, so a PC that was off or logged out all evening misses that night.
+3. **What did it say?** `data/last-output.txt` has the last scheduled run's output.
+4. **Run it once by hand** to check everything works. Preview first (writes nothing), then do one real run, exactly as the task would:
+
+   ```text
+   node daily.mjs --dry-run
+   run-daily.cmd
+   ```
+
+   `run-daily.cmd` runs the log and then the mirrors. It's a real run: on a day you haven't been active, after `notBefore`, it commits and pushes today's log. To run only one part: `node daily.mjs` or `node mirror.mjs`.
+5. Run `node daily.mjs --status` again. It should now say `on time`.
+
+`CAN'T TELL` means `data/runs.jsonl` or `data/mirrors.json` can't be read. Look at the file; if it's garbled, move it somewhere else and the next run starts a fresh one.
 
 ### The daily schedule (Windows)
 
@@ -129,6 +170,7 @@ Settings live in `config.json` next to `daily.mjs`. It's git-ignored; copy `conf
 | `extraPublicRepos` | `[]` | `"owner/name"` of public repos you don't own that may be named. Private repos are never named, whatever's here. |
 | `logRepo` | `""` | `"owner/name"` of this log repo on GitHub. Empty: read from the `origin` remote, or `<you>/js-spec-log`. |
 | `inProgressDays` | `14` | How recent a branch's last commit must be to count as in progress. |
+| `overdueHours` | `26` | `--status` calls the daily log overdue when it hasn't run for longer than this many hours (1 to 720). |
 | `localSources.garage` | off | **JS SPEC // GARAGE** at `http://127.0.0.1:4185/api/summary`: its headline, when you've finished a draft since the last log. |
 | `localSources.matsumi` | off | **MATSUMI** at `http://127.0.0.1:4174/api/runs`: runs added since the last log, with car, class and time only, never notes. |
 
@@ -159,6 +201,7 @@ So a GitHub outage or an account problem never means losing code or history, the
 | `exclude` | `[]` | Repo names never to mirror. |
 | `keepSnapshots` | `7` | How many earlier states of each mirror's refs to keep (1 to 365). |
 | `budgetMinutes` | `10` | Stop starting new repos after this many minutes (from the start of the nightly run; never past 14 minutes into it). |
+| `overdueHours` | `26` | `--status` calls the mirrors overdue when they haven't run for longer than this many hours (1 to 720). |
 
 Exit codes for `node mirror.mjs`: `0` every mirror up to date (or mirrors off), `1` at least one repo failed, was refused or was skipped, or GitHub couldn't list the repos, `2` setup problem (bad config, mirrors folder inside a repo, git not found), `3` GitHub CLI missing or not signed in as `ghUser` (or the token is someone else's).
 
@@ -189,6 +232,7 @@ lib/local.mjs          the optional local-app notes
 lib/git.mjs            add, commit, push: execFile, no shell, own repo only
 lib/runlog.mjs         data/runs.jsonl and data/state.json
 lib/schedule.mjs       reads the Task Scheduler entry for --status
+lib/overdue.mjs        --status: are the log and the mirrors overdue? (reads their records only)
 mirror.mjs             the nightly mirrors' command line
 lib/mirror.mjs         the mirrors: pinned account, read-only git guard, mirror checks, snapshots, report
 run-daily.cmd          what the scheduled task runs (the log, then the mirrors)
@@ -196,7 +240,7 @@ install-schedule.ps1   adds the task; uninstall-schedule.ps1 removes it
 tests/                 node:test suite with made-up GitHub responses and a fake fetch
 ```
 
-`npm test` (or `node --test tests/`) runs everything without the network: day boundaries and DST, the activity check (including ignoring the tool's own commits), summary building, privacy, Markdown escaping, quiet days, no backfilling, dry runs writing nothing, the mutation guard, the token never leaking, the README update and the real git steps in a temporary repo. The mirror tests run real git against fake remotes (bare repos in a temporary folder, reached by `file://` URLs): set-up and update, prune, force-push recovery, snapshot rotation, failure reporting, the time budget, a missing git, refusing anything that isn't its own mirror (extra remotes and local redirects included), and the token staying out of every command line, file and message.
+`npm test` (or `node --test tests/`) runs everything without the network: day boundaries and DST, the activity check (including ignoring the tool's own commits), summary building, privacy, Markdown escaping, quiet days, no backfilling, dry runs writing nothing, the mutation guard, the token never leaking, the README update, the real git steps in a temporary repo, and `--status`'s overdue check against a fake clock (on time, overdue, never ran, damaged records, switched off, and the exit codes). The mirror tests run real git against fake remotes (bare repos in a temporary folder, reached by `file://` URLs): set-up and update, prune, force-push recovery, snapshot rotation, failure reporting, the time budget, a missing git, refusing anything that isn't its own mirror (extra remotes and local redirects included), and the token staying out of every command line, file and message.
 
 ## Licence
 
